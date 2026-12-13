@@ -19,5 +19,5 @@ Retain the existing application architecture and modify only the necessary code 
 - **Version 2:** Modified prediction application.
 
 ## Team Members
-- Your Name
-- Partner's Name
+- Param Solanki
+- Marvin Nyakina
