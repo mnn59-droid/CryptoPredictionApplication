@@ -41,21 +41,23 @@ public class StockController {
             double high,
             double low,
             double close,
-            long volume
+            double volume
     ) {}
 
-    @GetMapping("/stock/{symbol}")
-    public Map<String, Object> stock(
+    @GetMapping("/crypto/{symbol}")
+    public Map<String, Object> crypto(
             @PathVariable String symbol) throws Exception {
+
+        symbol = symbol.toUpperCase(Locale.ROOT);
 
         if (!symbol.matches("[A-Z0-9.\\-]{1,15}"))
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Invalid ticker symbol");
+                    "Invalid cryptocurrency symbol");
 
         CacheItem saved = cache.get(symbol);
 
-        // Cache is the temporary storage for stock data.
+        // Cache is the temporary storage for cryptocurrency data.
 
         if (saved != null &&
                 saved.expiresAt() > System.currentTimeMillis())
@@ -64,10 +66,10 @@ public class StockController {
         if (apiKey.isBlank())
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
-                    "Set ALPHA_VANTAGE_API_KEY to load market data");
+                    "Set ALPHA_VANTAGE_API_KEY to load cryptocurrency data");
 
-        String url = "https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol="
-                + symbol + "&outputsize=compact&apikey=" + apiKey;
+        String url = "https://www.alphavantage.co/query?function=DIGITAL_CURRENCY_DAILY&symbol="
+                + symbol + "&market=USD&apikey=" + apiKey;
 
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(20))
@@ -94,7 +96,7 @@ public class StockController {
 
         JsonNode root = mapper.readTree(response.body());
 
-        JsonNode series = root.path("Time Series (Daily)");
+        JsonNode series = root.path("Time Series (Digital Currency Daily)");
 
         if (!series.isObject() || series.isEmpty())
             throw new ResponseStatusException(
@@ -109,16 +111,17 @@ public class StockController {
         Iterator<String> dates = series.fieldNames();
 
         while (dates.hasNext()) {
+
             String date = dates.next();
             JsonNode d = series.get(date);
 
             points.add(new Point(
                     date,
-                    d.path("1. open").asDouble(),
-                    d.path("2. high").asDouble(),
-                    d.path("3. low").asDouble(),
-                    d.path("4. close").asDouble(),
-                    d.path("5. volume").asLong()));
+                    readPrice(d, "1. open", "1a. open (USD)"),
+                    readPrice(d, "2. high", "2a. high (USD)"),
+                    readPrice(d, "3. low", "3a. low (USD)"),
+                    readPrice(d, "4. close", "4a. close (USD)"),
+                    d.path("5. volume").asDouble()));
         }
 
         points.sort(Comparator.comparing(Point::date));
@@ -153,7 +156,7 @@ public class StockController {
         String explanation = "The latest close is "
                 + (last.close() >= sma ? "above" : "below")
                 + " the " + count
-                + "-session simple moving average. "
+                + "-day simple moving average. "
                 + "This is a historical trend indicator, "
                 + "not a prediction or recommendation to trade.";
 
@@ -161,7 +164,7 @@ public class StockController {
 
         result.put("symbol", symbol);
         result.put("asOf", last.date());
-        result.put("currency", "USD (US-listed symbols)");
+        result.put("currency", "USD");
 
         result.put("price", last.close());
         result.put("change", change);
@@ -177,12 +180,71 @@ public class StockController {
         result.put("points", points);
 
         result.put("source",
-                "Alpha Vantage daily historical data; not live");
+                "Alpha Vantage daily cryptocurrency historical data; not live");
 
         cache.put(symbol, new CacheItem(
                 System.currentTimeMillis() + 60 * 60 * 1000,
                 result));
 
         return result;
+    }
+
+    // Read cryptocurrency prices from the provider response.
+
+    private double readPrice(JsonNode data,
+                             String field,
+                             String alternateField) {
+
+        double price = data.path(field).asDouble(Double.NaN);
+
+        if (!Double.isFinite(price))
+            price = data.path(alternateField).asDouble(Double.NaN);
+
+        if (!Double.isFinite(price) || price <= 0)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Invalid cryptocurrency price data");
+
+        return price;
+    }
+
+    // Connect historical cryptocurrency data to ForecastService.
+
+    @GetMapping("/forecast/{symbol}")
+    public Map<String, Object> forecast(
+            @PathVariable String symbol,
+            @RequestParam(defaultValue = "7") int horizon)
+            throws Exception {
+
+        if (horizon < 1 || horizon > 10)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Horizon must be 1-10 days");
+
+        Map<String, Object> data = crypto(symbol);
+
+        List<?> points = (List<?>) data.get("points");
+
+        List<ForecastService.Observation> observations =
+                new ArrayList<>();
+
+        for (Object item : points) {
+
+            Point point = (Point) item;
+
+            observations.add(
+                    new ForecastService.Observation(
+                            point.date(),
+                            point.close()));
+        }
+
+        try {
+            return ForecastService.forecast(
+                    observations, horizon);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    e.getMessage());
+        }
     }
 }
