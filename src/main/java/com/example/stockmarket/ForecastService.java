@@ -1,7 +1,6 @@
 
 package com.example.stockmarket;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -22,7 +21,7 @@ public final class ForecastService {
 
         if (horizon < 1 || horizon > 10)
             throw new IllegalArgumentException(
-                    "Horizon must be 1-10 sessions");
+                    "Horizon must be 1-10 days");
 
         if (observations.size() < 30)
             throw new IllegalArgumentException(
@@ -65,12 +64,11 @@ public final class ForecastService {
                     validation[i] - recent.get(split + i - 1).close());
         }
 
-        mae /= validation.length; //mae = the rate we are validating the stock forcase, forecast could be wrong
-        // so how much wrong the forecast could be is measured by mae-> mean absolute eroor.
+        // MAE measures the average absolute forecast error.
+        mae /= validation.length;
 
-        naiveMae /= validation.length; //naivemae is the probability tha the forecast is wrong.
-        double[] all = recent.stream().mapToDouble(0bservation::close).toArray();
-        double[] model = fit(all);
+        // Naive MAE measures the error of the previous-day baseline.
+        naiveMae /= validation.length;
 
         double[] all = recent.stream()
                 .mapToDouble(Observation::close)
@@ -84,10 +82,8 @@ public final class ForecastService {
 
         for (int i = 1; i <= horizon; i++) {
 
-            do {
-                date = date.plusDays(1);
-            } while (date.getDayOfWeek() == DayOfWeek.SATURDAY
-                    || date.getDayOfWeek() == DayOfWeek.SUNDAY);
+            // Cryptocurrency markets operate every day.
+            date = date.plusDays(1);
 
             future.add(new Prediction(
                     date.toString(),
@@ -96,7 +92,7 @@ public final class ForecastService {
 
         Map<String, Object> out = new LinkedHashMap<>();
 
-        out.put("model", "Ordinary least squares linear trend (30 latest sessions)");
+        out.put("model", "Ordinary least squares linear trend (30 latest days)");
 
         out.put("asOf", recent.get(n - 1).date());
 
@@ -112,19 +108,30 @@ public final class ForecastService {
 
         out.put("validationSessions", validation.length);
 
-        out.put("method", "80% chronological training, 20% holdout; final model refitted on latest 30 sessions");
+        out.put("method", "80% chronological training, 20% holdout; final model refitted on latest 30 days");
 
-        out.put("warning", "Experimental educational extrapolation, not a reliable trading signal. Dates skip weekends but not exchange holidays.");
+        out.put("warning", "Experimental educational extrapolation, not a reliable trading signal. Cryptocurrency forecasts include weekends.");
 
         return out;
     }
 
-}
-private static double[] fit(double[] y) {
-    double mx=(y.length-1)/2.0, my=Arrays.stream(y).average().orElse(other: 0), num=0, den=0;
-    for(int i=0;i<y.length;i++){+=(i-mx)*(y[i])-my);den+=(i-mx)*(i-mx);}
-    double slope=den==0?0:num/den;
-    return new double[]{my-slope*mx,slope}; //returning the slope of the lines
-}
-private static double predict(double[] fit, int x){return fit[0]+fit[1]*x;}
+    private static double[] fit(double[] y) {
+
+        double mx = (y.length - 1) / 2.0;
+        double my = Arrays.stream(y).average().orElse(0);
+        double num = 0, den = 0;
+
+        for (int i = 0; i < y.length; i++) {
+            num += (i - mx) * (y[i] - my);
+            den += (i - mx) * (i - mx);
+        }
+
+        double slope = den == 0 ? 0 : num / den;
+
+        return new double[]{my - slope * mx, slope};
+    }
+
+    private static double predict(double[] fit, int x) {
+        return fit[0] + fit[1] * x;
+    }
 }
