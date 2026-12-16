@@ -156,21 +156,15 @@ public class StockController {
 
         JsonNode series = root.path("Time Series (Digital Currency Daily)");
 
-        if (!series.isObject() || series.isEmpty())
+        if (!series.isObject() || series.isEmpty()) {
+            String info = root.path("Information").asText(root.path("Note").asText(""));
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
-                    root.path("Information")
-                            .asText(
-                                    root.path("Note")
-                                            .asText(
-                                                    root.path("Error Message")
-                                                            .asText(
-                                                                    "No data for coin or provider limit reached"
-                                                            )
-                                            )
-                            )
+                    info.contains("rate limit") || info.contains("sparingly")
+                            ? "Alpha Vantage free rate limit reached (25 requests/day). Please try again later."
+                            : "No data for coin or provider limit reached"
             );
-
+        }
         List<Point> points = new ArrayList<>();
 
         Iterator<String> dates = series.fieldNames();
