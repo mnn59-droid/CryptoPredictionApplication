@@ -755,3 +755,43 @@ button, input, select {
         grid-template-columns: 1fr;
     }
 }
+
+/* Classroom feedback: background and readability */
+
+body {
+    background: #172b40;
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+.sidebar {
+    background: #101d30;
+}
+
+.searchpanel, .panel, .metric {
+    background: #263b53;
+    border-color: #48617d;
+}
+
+h1 { font-size: 38px; }
+h2 { font-size: 24px; }
+
+.sidebar .nav { font-size: 16px; }
+
+.sideheading, .eyebrow, label, .quick span {
+    font-size: 13px;
+    color: #d0dcec;
+}
+
+.muted { color: #c1d0e2; }
+
+.metric strong { font-size: 32px; }
+
+.metric small, .company-item small, .small {
+    font-size: 14px;
+}
+
+button, input, select {
+    font-size: 15px;
+}
+
